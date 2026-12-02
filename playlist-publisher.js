@@ -23,6 +23,17 @@ function getCatalogueSettings() {
   return { etsy: normalizeEtsyListingUrl(inputs.etsyListingUrl?.value || ""), visible: inputs.catalogueVisible?.checked === true ? "1" : "0" };
 }
 
+function getExtraRoundSettings() {
+  const settings = {};
+  for (const round of [2, 3]) {
+    const value = inputs[`spotifyRound${round}Url`]?.value.trim() || "";
+    const id = value ? getPublishingPlaylistId(value) : "";
+    if (id === null) throw new Error(`Enter a valid Spotify playlist link for Round ${round}, or leave it blank.`);
+    settings[`round${round}`] = id;
+  }
+  return settings;
+}
+
 function isEtsyListingUrl(value) {
   try {
     const url = new URL(value);
@@ -55,19 +66,22 @@ function beginPlaylistPublication() {
     return;
   }
   const nonce = crypto.randomUUID();
+  let rounds;
+  try { rounds = getExtraRoundSettings(); }
+  catch (error) { setStatus(error.message, true); return; }
   const catalogue = getCatalogueSettings();
   if ((catalogue.etsy && !isEtsyListingUrl(catalogue.etsy)) || (catalogue.visible === "1" && !catalogue.etsy)) {
     setStatus("Add a valid Etsy listing URL before showing this game in the catalogue.", true);
     return;
   }
   const url = new URL("/publisher/", playlistPublishingOrigin);
-  url.search = new URLSearchParams({game: selectedCloudGameId, title, playlist: playlistId, nonce, origin: location.origin, artwork: "header", ...catalogue});
+  url.search = new URLSearchParams({game: selectedCloudGameId, title, playlist: playlistId, nonce, origin: location.origin, artwork: "header", ...catalogue, ...rounds});
   const popup = window.open(url.href, "_blank");
   if (!popup) {
     setStatus("Allow the publishing tab to open, then try again.", true);
     return;
   }
-  pendingPlaylistPublication = {popup, nonce, game: selectedCloudGameId, title, playlistId, catalogue, headerSource: typeof headerImageData === "string" ? headerImageData : "", revision: editionRevision};
+  pendingPlaylistPublication = {popup, nonce, game: selectedCloudGameId, title, playlistId, catalogue, rounds, headerSource: typeof headerImageData === "string" ? headerImageData : "", revision: editionRevision};
   setStatus("Confirm Publish in the secure publishing tab. Your preview link will update afterward.");
 }
 
@@ -89,6 +103,12 @@ async function receivePlaylistPublication(event) {
   try { url = new URL(data.url); } catch { return; }
   if (url.origin !== playlistPublishingOrigin || url.username || url.password || url.search || url.hash || !/^\/play\/[a-z0-9-]+\/$/.test(url.pathname)) return;
   pendingPlaylistPublication = null;
+  let sameRounds = false;
+  try { sameRounds = JSON.stringify(getExtraRoundSettings()) === JSON.stringify(pending.rounds); } catch {}
+  if (!sameRounds) {
+    setStatus(`Published ${pending.title}, but the extra-round links changed. Publish again to include those changes.`, true);
+    return;
+  }
   if (selectedCloudGameId !== pending.game || editionRevision !== pending.revision || getCurrentBrand().id !== "all-occasions-bingo" || getProductName() !== pending.title || getPublishingPlaylistId(inputs.spotifyFullUrl.value.trim()) !== pending.playlistId || JSON.stringify(getCatalogueSettings()) !== JSON.stringify(pending.catalogue) || (typeof headerImageData === "string" ? headerImageData : "") !== pending.headerSource) {
     setStatus(`Published ${pending.title}, but the open game changed. Its preview link was not replaced: ${url.href}`, true);
     return;

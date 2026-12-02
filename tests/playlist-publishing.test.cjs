@@ -24,6 +24,16 @@ vm.runInContext(appSource.slice(appSource.indexOf('function normalizeEtsyListing
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../playlist-publisher.js'), 'utf8'), context);
 context.inputs.etsyListingUrl = { value: '' };
 context.inputs.catalogueVisible = { checked: false };
+context.inputs.spotifyRound2Url = { value: "" };
+context.inputs.spotifyRound3Url = { value: "" };
+assert.equal(JSON.stringify(context.getExtraRoundSettings()), '{"round2":"","round3":""}');
+context.inputs.spotifyRound2Url.value = "https://open.spotify.com/playlist/3q2S3GW2PxyJMJ5oDSEyv1?si=test";
+assert.equal(context.getExtraRoundSettings().round2, "3q2S3GW2PxyJMJ5oDSEyv1");
+context.inputs.spotifyRound3Url.value = "https://evil.example/playlist/3q2S3GW2PxyJMJ5oDSEyv1";
+assert.throws(() => context.getExtraRoundSettings(), /Round 3/);
+context.beginPlaylistPublication();
+assert.equal(context.opened, undefined);
+context.inputs.spotifyRound2Url.value = context.inputs.spotifyRound3Url.value = "";
 assert.equal(context.normalizeEtsyListingUrl(' 4594024039 '), 'https://alloccasionsbingo.etsy.com/listing/4594024039');
 assert.equal(context.normalizeEtsyListingUrl('https://www.etsy.com/listing/123?ref=test'), 'https://www.etsy.com/listing/123?ref=test');
 context.inputs.etsyListingUrl.value = '4594024039';

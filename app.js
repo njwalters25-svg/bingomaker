@@ -133,6 +133,8 @@ const inputs = {
   masterItems: document.querySelector("#masterItemList"),
   freeText: document.querySelector("#freeText"),
   spotifyFullUrl: document.querySelector("#spotifyFullUrl"),
+  spotifyRound2Url: document.querySelector("#spotifyRound2Url"),
+  spotifyRound3Url: document.querySelector("#spotifyRound3Url"),
   spotifyPreviewUrl: document.querySelector("#spotifyPreviewUrl"),
   youtubePlaylistUrl: document.querySelector("#youtubePlaylistUrl"),
   etsyListingUrl: document.querySelector("#etsyListingUrl"),
@@ -218,6 +220,8 @@ function getEditionSettings() {
     headerImageData,
     markerImageData,
     spotifyFullUrl: inputs.spotifyFullUrl.value,
+    spotifyRound2Url: inputs.spotifyRound2Url?.value || "",
+    spotifyRound3Url: inputs.spotifyRound3Url?.value || "",
     spotifyPreviewUrl: inputs.spotifyPreviewUrl.value,
     youtubePlaylistUrl: inputs.youtubePlaylistUrl.value,
     etsyListingUrl: normalizeEtsyListingUrl(inputs.etsyListingUrl?.value || ""),
@@ -265,6 +269,8 @@ function applyEditionSettings(edition = {}) {
   headerImageData = edition.headerImageData || "";
   markerImageData = edition.markerImageData || "";
   inputs.spotifyFullUrl.value = edition.spotifyFullUrl || "";
+  if (inputs.spotifyRound2Url) inputs.spotifyRound2Url.value = edition.spotifyRound2Url || "";
+  if (inputs.spotifyRound3Url) inputs.spotifyRound3Url.value = edition.spotifyRound3Url || "";
   inputs.spotifyPreviewUrl.value = edition.spotifyPreviewUrl || "";
   inputs.youtubePlaylistUrl.value = edition.youtubePlaylistUrl || "";
   if (inputs.etsyListingUrl) inputs.etsyListingUrl.value = edition.etsyListingUrl || "";
@@ -401,6 +407,8 @@ function resetSettings() {
   }
   inputs.freeText.value = "FREE";
   inputs.spotifyFullUrl.value = "";
+  if (inputs.spotifyRound2Url) inputs.spotifyRound2Url.value = "";
+  if (inputs.spotifyRound3Url) inputs.spotifyRound3Url.value = "";
   inputs.spotifyPreviewUrl.value = "";
   inputs.youtubePlaylistUrl.value = "";
   if (inputs.etsyListingUrl) inputs.etsyListingUrl.value = "";
@@ -2864,7 +2872,7 @@ youtubePlaylistQrInput.addEventListener("change", () => {
   });
 });
 
-[inputs.productName, inputs.footerText, inputs.spotifyFullUrl, inputs.spotifyPreviewUrl, inputs.youtubePlaylistUrl].filter(Boolean).forEach((control) => {
+[inputs.productName, inputs.footerText, inputs.spotifyFullUrl, inputs.spotifyPreviewUrl, inputs.youtubePlaylistUrl, inputs.spotifyRound2Url, inputs.spotifyRound3Url].filter(Boolean).forEach((control) => {
   control.addEventListener("input", () => {
     updateHeadingPreview();
     renderCurrentOutput();
