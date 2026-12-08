@@ -483,12 +483,7 @@ async function loadSavedGames() {
   }
 
   setCloudButtonsBusy(true);
-  const { data, error } = await supabaseClient
-    .from("bingo_games")
-    .select("id, name, updated_at")
-    .or("data->>kind.is.null,data->>kind.neq.picture-bingo")
-    .order("name", { ascending: true, nullsFirst: false })
-    .order("updated_at", { ascending: false });
+  const { data, error } = await window.loadBingoGameList(supabaseClient, "music-bingo");
   setCloudButtonsBusy(false);
 
   if (error) {

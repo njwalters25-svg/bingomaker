@@ -547,7 +547,7 @@ function initialisePictureBingo() {
   }
 
   async function refreshSavedGames() {
-    const { data, error } = await pictureGames().select("id, name").eq("data->>kind", "picture-bingo").order("name");
+    const { data, error } = await window.loadBingoGameList(cloud, "picture-bingo");
     if (error) throw error;
     savedSelect.replaceChildren(new Option(data.length ? "Choose a saved game" : "No saved picture games yet", ""));
     data.forEach(game => savedSelect.add(new Option(game.name, game.id)));
