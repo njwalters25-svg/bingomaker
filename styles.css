@@ -2142,25 +2142,27 @@ body[data-cards-per-page="2"] .bingo-card footer {
   font-size: 14px;
 }
 
-.bingo-pack.instructions-page .instructions-end {
-  display: grid;
-  grid-template-columns: 1fr 1.8fr;
-  gap: 18px;
-  align-items: start;
-}
-
 .bingo-pack.instructions-page .free-bonus {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 104px;
-  gap: 12px;
-  padding-top: 8px;
-  border-top: 2px solid var(--bingo-pink);
+  grid-template-columns: minmax(0, 1fr) 136px;
+  align-items: center;
+  gap: 24px;
+  margin-top: auto;
+  margin-bottom: 4px;
+  padding: 18px 20px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(233, 35, 124, 0.09);
 }
 
-.bingo-pack.instructions-page .free-bonus h4 { font-size: 19px; }
+.bingo-pack.instructions-page .free-bonus .bonus-label { display: block; margin-bottom: 5px; color: var(--bingo-pink); font-size: 12px; font-weight: 800; }
+.bingo-pack.instructions-page .free-bonus h4 { font-size: 23px; margin-bottom: 8px; }
 .bingo-pack.instructions-page .free-bonus p { margin: 0 0 6px; font-size: 14px; }
 .bingo-pack.instructions-page .free-bonus a { color: var(--bingo-teal); font-size: 13px; text-decoration: underline; }
-.bingo-pack.instructions-page .free-bonus img { width: 104px; height: 104px; display: block; background: #fff; }
+.bingo-pack.instructions-page .free-bonus img { width: 104px; height: 104px; display: block; margin: 0 auto 6px; background: #fff; }
+.bingo-pack.instructions-page .free-bonus-qr p { margin: 0; text-align: center; font-size: 12px; }
+.bingo-thank-you .free-bonus-link { margin-top: 6px; }
+.bingo-thank-you .free-bonus-link a { color: #127c83; text-decoration: underline; }
 
 .bingo-pack.master-list-page .master-list {
   grid-template-columns: repeat(var(--master-list-columns, 3), minmax(0, 1fr));

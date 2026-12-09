@@ -1132,6 +1132,10 @@ function addPdfExportOverrides(clonedDocument) {
     .pdf-export-area .marker-token {
       background: #fff !important;
     }
+
+    .pdf-export-area .bingo-pack.instructions-page .free-bonus {
+      background: rgba(233, 35, 124, 0.09) !important;
+    }
   `;
   clonedDocument.head.append(style);
 }
@@ -1665,16 +1669,16 @@ async function exportPngSamplePack() {
   }
 }
 
-function addBonusGamePdfLinks(pdf, sheet, sizing) {
+function addBingoPdfLinks(pdf, sheet, sizing) {
   const bounds = sheet.getBoundingClientRect();
-  sheet.querySelectorAll(".bingo-pack .free-bonus a, .bingo-pack .free-bonus img").forEach(element => {
+  sheet.querySelectorAll(".bingo-pack.instructions-page a[href], .bingo-thank-you a[href], .bingo-pack .free-bonus img").forEach(element => {
     const rect = element.getBoundingClientRect();
     pdf.link(
       (rect.left - bounds.left) * sizing.sheetWidth / bounds.width,
       (rect.top - bounds.top) * sizing.sheetHeight / bounds.height,
       rect.width * sizing.sheetWidth / bounds.width,
       rect.height * sizing.sheetHeight / bounds.height,
-      { url: FREE_BONUS_GAME_URL },
+      { url: element.tagName === "A" ? element.href : FREE_BONUS_GAME_URL },
     );
   });
 }
@@ -1723,7 +1727,7 @@ async function createPdfBlobFromCurrentLayout(exportType = "current", options = 
       });
       const image = canvas.toDataURL("image/jpeg", jpegQuality);
       pdf.addImage(image, "JPEG", 0, 0, sizing.sheetWidth, sizing.sheetHeight);
-      addBonusGamePdfLinks(pdf, sheet, sizing);
+      addBingoPdfLinks(pdf, sheet, sizing);
       canvas.width = 0;
       canvas.height = 0;
     }
@@ -2228,8 +2232,7 @@ function renderInstructions() {
     const bonus = page.querySelector(".free-bonus");
     bonus.querySelector("a").href = FREE_BONUS_GAME_URL;
     bonus.querySelector("img").src = createQrDataUrl(FREE_BONUS_GAME_URL);
-    const songCount = parseItems(inputs.items.value).length;
-    page.querySelector(".bingo-ready p").textContent = `Print your preferred cards and have markers ready. Before hosting, check that all ${songCount} songs are available and playable. Contact the seller if a song is missing or unavailable.`;
+    page.querySelector(".bingo-ready p").textContent = "Print your cards and cut out the markers. Check the music before guests arrive (see page 2).";
   }
   const brandImage = page.querySelector(".instructions-brand-image");
   if (headerImageData) {
@@ -2273,7 +2276,7 @@ function renderInstructions() {
   const playlistCards = [
     createPlaylistCard({
       title: isBingoBrand ? "Full-song Spotify playlist" : "Full Spotify playlist",
-      description: isBingoBrand ? "Play full songs using the playlist's main Play button. Shuffle is fine, or follow the Complete Songlist." : "Open the playlist and press the main Play button. Shuffle is fine, or follow the master checklist.",
+      description: isBingoBrand ? "Full songs in Spotify. Press the main Play button. Shuffle is fine." : "Open the playlist and press the main Play button. Shuffle is fine, or follow the master checklist.",
       url: inputs.spotifyFullUrl.value,
       qrData: spotifyFullQr,
       qrAlt: "QR code for the full Spotify playlist",
@@ -2309,20 +2312,15 @@ function renderInstructions() {
   }
 
   const quickStartItems = page.querySelectorAll(".how-to-play li");
-  if (quickStartItems[1]) {
+  if (!isBingoBrand && quickStartItems[1]) {
     quickStartItems[1].textContent = hasYoutubePlaylist
       ? "Open the Spotify playlist, YouTube playlist, or embedded preview link."
       : "Open the Spotify playlist or embedded preview link.";
   }
-  if (quickStartItems[2]) {
+  if (!isBingoBrand && quickStartItems[2]) {
     quickStartItems[2].textContent = hasYoutubePlaylist
       ? "Press the main Play button on the playlist. Do not click individual song or video titles."
       : "Press the main Play button on the playlist. Do not click individual song titles.";
-  }
-  if (isBingoBrand) {
-    quickStartItems[1].textContent = hasYoutubePlaylist
-      ? "Open the Spotify playlist, YouTube playlist, or short-clips player."
-      : "Open the Spotify playlist or short-clips player.";
   }
 
   page.querySelector("footer").textContent = inputs.footerText.value.trim();
@@ -2582,6 +2580,16 @@ function renderMarkers() {
 function renderThankYou() {
   const page = thankYouTemplate.content.firstElementChild.cloneNode(true);
   applyBrandConfiguration(page);
+  if (getCurrentBrand().id === "all-occasions-bingo") {
+    page.classList.add("bingo-thank-you");
+    const line = document.createElement("p");
+    line.className = "free-bonus-link";
+    const link = document.createElement("a");
+    link.href = FREE_BONUS_GAME_URL;
+    link.textContent = "Want another game free? Visit alloccasionsbingo.com/free";
+    line.append(link);
+    page.querySelector(".thank-you-content > section:last-of-type").append(line);
+  }
   return page;
 }
 
