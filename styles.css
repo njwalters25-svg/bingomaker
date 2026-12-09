@@ -2040,6 +2040,8 @@ body[data-cards-per-page="2"] .bingo-card footer {
   gap: 10px;
 }
 
+.bingo-pack.instructions-page .instructions-content > * { flex-shrink: 0; }
+
 .extra-page.bingo-pack.instructions-page p,
 .extra-page.bingo-pack.instructions-page li {
   font-size: 15px;
@@ -2058,6 +2060,8 @@ body[data-cards-per-page="2"] .bingo-card footer {
 .extra-page.bingo-pack.instructions-page.bingo-pack-compact li { font-size: 14px; }
 .bingo-pack.instructions-page.bingo-pack-compact h4 { font-size: 19px; }
 .bingo-pack.instructions-page.bingo-pack-compact .how-to-play ol { gap: 3px; }
+.bingo-pack.instructions-page.bingo-pack-compact { padding-top: 24px; gap: 8px; }
+.bingo-pack.instructions-page.bingo-pack-compact header { gap: 4px; padding-bottom: 10px; }
 
 .bingo-pack.instructions-page section {
   padding: 0;
@@ -2137,6 +2141,26 @@ body[data-cards-per-page="2"] .bingo-card footer {
 .bingo-pack.instructions-page .music-note p {
   font-size: 14px;
 }
+
+.bingo-pack.instructions-page .instructions-end {
+  display: grid;
+  grid-template-columns: 1fr 1.8fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.bingo-pack.instructions-page .free-bonus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 2px solid var(--bingo-pink);
+}
+
+.bingo-pack.instructions-page .free-bonus h4 { font-size: 19px; }
+.bingo-pack.instructions-page .free-bonus p { margin: 0 0 6px; font-size: 14px; }
+.bingo-pack.instructions-page .free-bonus a { color: var(--bingo-teal); font-size: 13px; text-decoration: underline; }
+.bingo-pack.instructions-page .free-bonus img { width: 104px; height: 104px; display: block; background: #fff; }
 
 .bingo-pack.master-list-page .master-list {
   grid-template-columns: repeat(var(--master-list-columns, 3), minmax(0, 1fr));
@@ -2266,6 +2290,7 @@ body[data-cards-per-page="2"] .bingo-card footer {
 
   .bingo-pack.instructions-page h3 { font-size: 36px; }
   .bingo-pack.instructions-page section { padding: 0; }
+  .instructions-frame.bingo-pack-frame .bingo-pack.instructions-page.bingo-pack-compact { padding-top: 24px; gap: 8px; }
 }
 
 @page {

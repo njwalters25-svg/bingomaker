@@ -2,6 +2,7 @@ const form = document.querySelector("#bingoForm");
 const cardsContainer = document.querySelector("#cards");
 const extrasContainer = document.querySelector("#extras");
 const cardTemplate = document.querySelector("#cardTemplate");
+const FREE_BONUS_GAME_URL = "https://alloccasionsbingo.com/free/?from=pdf";
 const instructionsTemplate = document.querySelector("#instructionsTemplate");
 const bingoInstructionsTemplate = document.querySelector("#bingoInstructionsTemplate");
 const tipsTemplate = document.querySelector("#tipsTemplate");
@@ -1664,6 +1665,20 @@ async function exportPngSamplePack() {
   }
 }
 
+function addBonusGamePdfLinks(pdf, sheet, sizing) {
+  const bounds = sheet.getBoundingClientRect();
+  sheet.querySelectorAll(".bingo-pack .free-bonus a, .bingo-pack .free-bonus img").forEach(element => {
+    const rect = element.getBoundingClientRect();
+    pdf.link(
+      (rect.left - bounds.left) * sizing.sheetWidth / bounds.width,
+      (rect.top - bounds.top) * sizing.sheetHeight / bounds.height,
+      rect.width * sizing.sheetWidth / bounds.width,
+      rect.height * sizing.sheetHeight / bounds.height,
+      { url: FREE_BONUS_GAME_URL },
+    );
+  });
+}
+
 async function createPdfBlobFromCurrentLayout(exportType = "current", options = {}) {
   const {
     scale = pdfExportScale,
@@ -1708,6 +1723,7 @@ async function createPdfBlobFromCurrentLayout(exportType = "current", options = 
       });
       const image = canvas.toDataURL("image/jpeg", jpegQuality);
       pdf.addImage(image, "JPEG", 0, 0, sizing.sheetWidth, sizing.sheetHeight);
+      addBonusGamePdfLinks(pdf, sheet, sizing);
       canvas.width = 0;
       canvas.height = 0;
     }
@@ -2209,6 +2225,9 @@ function renderInstructions() {
   const page = template.content.firstElementChild.cloneNode(true);
   if (isBingoBrand) {
     page.querySelector(".bingo-pack-game").textContent = getProductName() || "Music Bingo";
+    const bonus = page.querySelector(".free-bonus");
+    bonus.querySelector("a").href = FREE_BONUS_GAME_URL;
+    bonus.querySelector("img").src = createQrDataUrl(FREE_BONUS_GAME_URL);
     const songCount = parseItems(inputs.items.value).length;
     page.querySelector(".bingo-ready p").textContent = `Print your preferred cards and have markers ready. Before hosting, check that all ${songCount} songs are available and playable. Contact the seller if a song is missing or unavailable.`;
   }
@@ -2312,7 +2331,10 @@ function renderInstructions() {
     area.className = "bingo-pack-measure";
     area.append(page);
     document.body.append(area);
-    if (page.scrollHeight > page.clientHeight) page.classList.add("bingo-pack-compact");
+    const content = page.querySelector(".instructions-content");
+    if (page.scrollHeight > page.clientHeight || content.scrollHeight > content.clientHeight) {
+      page.classList.add("bingo-pack-compact");
+    }
     area.remove();
   }
   return page;

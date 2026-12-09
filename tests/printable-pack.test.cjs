@@ -62,6 +62,9 @@ async function openPage(browser, baseline = false) {
         return {
           instructionsHeight: instructions.scrollHeight, clientHeight: instructions.clientHeight,
           footerTop: instructions.querySelector("footer").offsetTop,
+          contentBottom: instructions.querySelector(".instructions-content").lastElementChild.getBoundingClientRect().bottom - instructions.getBoundingClientRect().top,
+          bonusUrl: instructions.querySelector(".free-bonus a")?.href,
+          bonusQrSize: instructions.querySelector(".free-bonus img")?.clientWidth,
           playlistUrls: [...instructions.querySelectorAll(".playlist-card a")].map(a => a.href),
           qrSizes: [...instructions.querySelectorAll(".playlist-qr")].map(q => q.clientWidth),
           qrSources: [...instructions.querySelectorAll(".playlist-qr img")].map(q => q.src),
@@ -72,6 +75,9 @@ async function openPage(browser, baseline = false) {
       });
       assert(result.instructionsHeight <= result.clientHeight + 1, JSON.stringify(result));
       assert(result.footerTop < result.clientHeight - 20, "Instructions footer fits");
+      assert(result.contentBottom < result.footerTop - 10, "Bonus panel and host note clear the footer");
+      assert.equal(result.bonusUrl, "https://alloccasionsbingo.com/free/?from=pdf");
+      assert(result.bonusQrSize >= 96, "Bonus QR is at least one inch at print size");
       assert(result.songlistHeight <= result.songlistAvailable + 1, "Songlist fits");
       assert.deepEqual(result.markerCounts, [42, 99]);
       assert.deepEqual(result.markerBounds, originalMarkerBounds, "Marker grid dimensions unchanged");
