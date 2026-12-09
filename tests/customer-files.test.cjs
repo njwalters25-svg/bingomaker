@@ -20,7 +20,8 @@ async function runExport(options = {}) {
     validateReadyToExport: () => options.valid !== false,
     getCurrentBrand: () => ({ id: options.brand || "all-occasions-bingo" }),
     getProductNameForFilename: () => "80s-music-bingo",
-    getProductionPdfFilename: (_, type) => `80s Music Bingo ${type}.pdf`,
+    getProductNameForTitle: () => "80s Music Bingo",
+    cardsPerPage: { value: "2" },
     setStatus: (message, error) => statuses.push({ message, error }),
     setPdfBusy: busy => { c.busy = busy; },
     restoreExportSettings(settings) { c.restored = settings; assert.equal(c.currentCards, originalCards); },
@@ -49,7 +50,9 @@ async function runExport(options = {}) {
     }
   };
   if (options.dependencies === false) c.window.JSZip = undefined;
-  vm.createContext(c); vm.runInContext(exportSource, c);
+  vm.createContext(c);
+  vm.runInContext(source.slice(source.indexOf("function getProductionFileBaseName("), source.indexOf("function cloneForPdf(")), c);
+  vm.runInContext(exportSource, c);
   await c.downloadAllCustomerFiles();
   assert.equal(c.currentItems, originalItems);
   assert.equal(c.currentCards, originalCards);
@@ -69,7 +72,9 @@ test("downloads all four quantities and three existing PDF types, with no folder
     assert.deepEqual(calls.map(({ count, type }) => `${count}:${type}`),
       [50, 100, 200, 300].flatMap(count => ["cards-full", "cards-two-up", "extras"].map(type => `${count}:${type}`)));
     for (const count of [50, 100, 200, 300]) {
-      for (const type of ["full", "twoUp", "instructions"]) assert.ok(files.has(`${count} Cards/80s Music Bingo ${type}.pdf`));
+      for (const filename of ["80s Music Bingo Bingo Cards.pdf", "80s Music Bingo Bingo Cards 2 to a page.pdf", "START HERE - How to play & playlist links.pdf"]) {
+        assert.ok(files.has(`${count} Cards/${filename}`));
+      }
       const batch = calls.filter(call => call.count === count);
       assert.equal(batch[0].cards, batch[1].cards); assert.equal(batch[1].cards, batch[2].cards);
     }
@@ -77,6 +82,16 @@ test("downloads all four quantities and three existing PDF types, with no folder
     assert.match(statuses.at(-1).message, /Downloaded all customer files/);
     assert.ok(!/showDirectoryPicker|fetch\(|writeBlobToDirectory/.test(exportSource));
   }
+});
+test("instructions use the start-here name for individual, print and production exports", async () => {
+  const { c } = await runExport();
+  assert.equal(c.getPdfFilename("extras"), "START HERE - How to play & playlist links.pdf");
+  assert.equal(c.getPrintDocumentTitle("extras"), "START HERE: How to play & playlist links");
+  for (const count of [50, 100, 200, 300, 400]) {
+    assert.equal(c.getProductionPdfFilename(count, "instructions"), c.getPdfFilename("extras"));
+  }
+  assert.equal(c.getPdfFilename("cards-full"), "80s-music-bingo-bingo-cards.pdf");
+  assert.equal(c.getPdfFilename("cards-two-up"), "80s-music-bingo-bingo-cards-2-to-a-page.pdf");
 });
 test("invalid game and missing libraries do not start an export", async () => {
   for (const options of [{ valid: false }, { dependencies: false }]) {

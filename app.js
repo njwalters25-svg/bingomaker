@@ -1025,6 +1025,7 @@ function getProductionFileBaseName() {
 }
 
 function getPdfFilename(exportType = "current") {
+  if (exportType === "extras") return "START HERE - How to play & playlist links.pdf";
   const productName = getProductNameForFilename();
   const suffixes = {
     "cards-full": "bingo-cards",
@@ -1036,6 +1037,7 @@ function getPdfFilename(exportType = "current") {
 }
 
 function getPrintDocumentTitle(exportType) {
+  if (exportType === "extras") return "START HERE: How to play & playlist links";
   const productName = getProductNameForTitle();
   const suffixes = {
     "cards-full": "Bingo Cards",
@@ -1046,6 +1048,7 @@ function getPrintDocumentTitle(exportType) {
 }
 
 function getProductionPdfFilename(cardCount, fileType) {
+  if (fileType === "instructions") return getPdfFilename("extras");
   const baseName = getProductionFileBaseName();
   const suffixes = {
     full: "Bingo Cards",
