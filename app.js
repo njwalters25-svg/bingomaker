@@ -323,6 +323,7 @@ function applySettingsSnapshot(savedSettings) {
   }
   inputs.count.value = savedSettings.count || "100";
   updateCardCountPresets();
+  globalThis.window?.musicProduction?.refreshQuantities();
   inputs.items.value = savedSettings.items ?? "";
   if (inputs.masterItems) {
     inputs.masterItems.value = savedSettings.masterItems ?? "";
@@ -446,6 +447,7 @@ function resetSettings() {
   updateListHelp();
   generateCards();
   setStatus("Saved settings cleared. Paste a list to start again.");
+  globalThis.window?.musicProduction?.refreshQuantities();
 }
 
 function setCloudButtonsBusy(isBusy) {
@@ -1420,7 +1422,7 @@ function setPdfBusy(isBusy) {
   printExtrasButton.textContent = isBusy ? "Preparing..." : "Print instructions";
   pngSamplePackButton.textContent = isBusy ? "Preparing..." : "PNG sample pack";
   productionFolderButton.textContent = isBusy ? "Preparing..." : "Export production folders";
-  customerFilesButton.textContent = isBusy ? "Preparing..." : "Download all customer files";
+  customerFilesButton.textContent = isBusy ? "Preparing..." : "Download selected customer files";
 }
 
 function getExportSettingsSnapshot() {
@@ -1791,172 +1793,100 @@ async function writeBlobToDirectory(directoryHandle, filename, blob) {
   await writable.close();
 }
 
-async function createProductionPdfForCount(cardCount, exportType, packageCards) {
+const nativePdfResources = { images: new Map() };
+
+function nativePrintStyles(area) {
+  const declarations = [];
+  for (const sheet of document.styleSheets) {
+    let rules;
+    try { rules = sheet.cssRules; } catch { continue; }
+    for (const rule of rules) {
+      if (!rule.media || !rule.conditionText.includes("print")) continue;
+      for (const child of rule.cssRules) {
+        if (!child.selectorText) continue;
+        const selectors = child.selectorText.split(",").map(selector => {
+          selector = selector.trim();
+          // A zero-specificity scope keeps print rules at their original
+          // priority relative to the existing brand and component styles.
+          return selector.startsWith("body") ? selector.replace(/^body/, ":where(.native-pdf-area):is(div)") : ":where(.native-pdf-area) " + selector;
+        });
+        declarations.push(selectors.join(",") + "{" + child.style.cssText + "}");
+      }
+    }
+  }
+  const style = document.createElement("style");
+  style.textContent = declarations.join("\n");
+  area.append(style);
+}
+
+async function createNativeProductionPdf(cardCount, exportType, packageCards, onProgress) {
+  const previousSettings = getExportSettingsSnapshot();
   const previousCount = inputs.count.value;
-  const previousCards = currentCards;
-  const previousDirty = generatedSettingsDirty;
   inputs.count.value = String(cardCount);
-  currentCards = packageCards;
-  generatedSettingsDirty = false;
   applyExportMode(exportType);
   updateDesignSettings();
-  renderCurrentOutput();
-
+  const sizing = getCurrentPageSize();
+  const area = createPngExportArea(sizing.sheetWidth, sizing.sheetHeight);
+  area.classList.add("native-pdf-area");
+  Object.assign(area.dataset, document.body.dataset);
+  nativePrintStyles(area);
+  document.body.append(area);
   try {
-    return await createPdfBlobFromCurrentLayout(exportType, {
-      scale: productionPdfExportScale,
-      jpegQuality: productionPdfJpegQuality,
+    if (exportType === "extras") {
+      await window.MusicVectorPdf.withTimeout(Promise.all([400,500,700,800,900].map(weight => document.fonts.load(`${weight} 16px "Alegreya Sans"`))),"PDF fonts took too long to load. Retry this PDF.");
+    }
+    await window.MusicVectorPdf.withTimeout(document.fonts.ready,"PDF fonts took too long to load. Retry this PDF.");
+    const extras = exportType === "extras"
+      ? [renderInstructions(),renderTips(),...renderMasterList(getMasterListItems()),...renderMarkers(),renderThankYou()]
+      : null;
+    const perPage = exportType === "cards-two-up" ? 2 : 1;
+    const pages = extras ? extras.length : Math.ceil(packageCards.length / perPage);
+    return await window.MusicVectorPdf.render({
+      sizing, pages, onProgress, resources:nativePdfResources, loadBrandFonts:Boolean(extras),
+      buildPage:async index => {
+        const sheet = createPdfSheet(sizing.sheetWidth,sizing.sheetHeight,perPage === 2);
+        if (extras) {
+          const frame = createExtraFrame(extras[index].cloneNode(true));
+          frame.style.width = `${sizing.sheetWidth}px`;
+          sheet.append(frame);
+        }
+        else for (const card of packageCards.slice(index*perPage,(index+1)*perPage)) {
+          const width = sizing.cardWidth - (perPage === 2 ? 7.68 : 0);
+          const height = sizing.cardHeight - (perPage === 2 ? 7.68 : 0);
+          const element = cloneForPdf(createCardElement(card),width,height);
+          if (perPage === 2) element.style.margin = "0 3.84px";
+          sheet.append(element);
+        }
+        area.append(sheet);
+        try {
+          await window.MusicVectorPdf.withTimeout(Promise.all([...sheet.querySelectorAll("img")].map(image => image.decode())),"PDF artwork took too long to load. Retry this PDF.");
+          sheet.querySelectorAll(".square").forEach(fitSquareText);
+          return {sheet,dispose:()=>sheet.remove()};
+        } catch(error) { sheet.remove(); throw error; }
+      },
     });
   } finally {
+    area.remove();
     inputs.count.value = previousCount;
-    currentCards = previousCards;
-    generatedSettingsDirty = previousDirty;
+    pageSize.value = previousSettings.pageSize;
+    cardsPerPage.value = previousSettings.cardsPerPage;
+    updateDesignSettings();
+    fitAllSquareText();
   }
+}
+
+async function createProductionPdfForCount(cardCount, exportType, packageCards) {
+  return createNativeProductionPdf(cardCount,exportType,packageCards);
 }
 
 async function exportProductionFolders() {
-  if (!validateReadyToExport("current")) {
-    return;
-  }
-
-  if (!window.showDirectoryPicker) {
-    setStatus("Folder export needs Chrome or Edge. Use a browser that supports choosing a folder.", true);
-    return;
-  }
-
-  if (!window.html2canvas || !window.jspdf?.jsPDF) {
-    setStatus("The PDF maker is still loading. Please try again in a moment.", true);
-    return;
-  }
-
-  const previousSettings = getExportSettingsSnapshot();
-  let rootHandle;
-
-  try {
-    rootHandle = await window.showDirectoryPicker({
-      id: "bingo-production-export",
-      mode: "readwrite",
-      startIn: "documents",
-    });
-  } catch (error) {
-    if (error?.name !== "AbortError") {
-      console.error(error);
-      setStatus("The folder could not be selected.", true);
-    }
-    return;
-  }
-
-  setPdfBusy(true);
-  setStatus("Creating production folders...");
-
-  try {
-    const gameFolder = await rootHandle.getDirectoryHandle(getProductionFolderName(), { create: true });
-
-    for (const cardCount of [100, 200, 300]) {
-      const packageFolder = await gameFolder.getDirectoryHandle(`${cardCount} Cards`, { create: true });
-      const packageCards = makeUniqueCards(currentItems, cardCount);
-
-      setStatus(`Creating ${cardCount} card full-size PDF...`);
-      const fullPdf = await createProductionPdfForCount(cardCount, "cards-full", packageCards);
-      await writeBlobToDirectory(packageFolder, getProductionPdfFilename(cardCount, "full"), fullPdf.blob);
-
-      setStatus(`Creating ${cardCount} card 2-up PDF...`);
-      const twoUpPdf = await createProductionPdfForCount(cardCount, "cards-two-up", packageCards);
-      await writeBlobToDirectory(packageFolder, getProductionPdfFilename(cardCount, "twoUp"), twoUpPdf.blob);
-
-      setStatus(`Creating ${cardCount} card instructions PDF...`);
-      const instructionsPdf = await createProductionPdfForCount(cardCount, "extras", packageCards);
-      await writeBlobToDirectory(packageFolder, getProductionPdfFilename(cardCount, "instructions"), instructionsPdf.blob);
-
-      const totalSizeMb = fullPdf.sizeMb + twoUpPdf.sizeMb + instructionsPdf.sizeMb;
-      setStatus(`Saved ${cardCount} card package at about ${totalSizeMb.toFixed(1)} MB.`);
-    }
-
-    setStatus(`Saved production PDFs to "${getProductionFolderName()}".`);
-  } catch (error) {
-    console.error(error);
-    setStatus("The production folders could not be created. Check folder permissions and try again.", true);
-  } finally {
-    restoreExportSettings(previousSettings);
-    setPdfBusy(false);
-  }
+  try { return await window.musicProduction.start({destination:"folder"}); }
+  catch(error) {setStatus(error.message,true);throw error;}
 }
 
 async function downloadAllCustomerFiles() {
-  if (!validateReadyToExport("current")) {
-    return;
-  }
-  if (!window.html2canvas || !window.jspdf?.jsPDF || !window.JSZip) {
-    setStatus("The customer-file exporter is still loading. Please try again in a moment.", true);
-    return;
-  }
-
-  const previousSettings = getExportSettingsSnapshot();
-  const previousCards = currentCards;
-  const previousCount = inputs.count.value;
-  const previousDirty = generatedSettingsDirty;
-  const previousBrandDisabled = brandSelect.disabled;
-  const previousControls = [...form.querySelectorAll("input, select, textarea, button")]
-    .map((control) => ({ control, disabled: control.disabled }));
-  const brandId = getCurrentBrand().id;
-  const filename = `${getProductNameForFilename()}-${brandId}-customer-files.zip`;
-  const zip = new JSZip();
-  const oversizedFiles = [];
-
-  setPdfBusy(true);
-  brandSelect.disabled = true;
-  previousControls.forEach(({ control }) => { control.disabled = true; });
-  setStatus("Creating customer files. Keep this tab open until the download starts...");
-
-  try {
-    // Reuse the same cards in each format and quantity; generating a larger pack
-    // must not change the game currently open in the editor or its saved cards.
-    const allCards = makeUniqueCards(currentItems, 300);
-    if (allCards.length !== 300) {
-      throw new Error("Could not generate 300 unique cards.");
-    }
-    let completed = 0;
-    for (const cardCount of [50, 100, 200, 300]) {
-      const packageCards = allCards.slice(0, cardCount);
-      const packageFolder = zip.folder(`${cardCount} Cards`);
-      for (const [exportType, fileType, label] of [
-        ["cards-full", "full", "full-size cards"],
-        ["cards-two-up", "twoUp", "2-up cards"],
-        ["extras", "instructions", "instructions and extras"],
-      ]) {
-        setStatus(`Creating customer PDF ${completed + 1} of 12: ${cardCount} cards, ${label}...`);
-        const result = await createProductionPdfForCount(cardCount, exportType, packageCards);
-        const pdfFilename = getProductionPdfFilename(cardCount, fileType);
-        packageFolder.file(pdfFilename, result.blob);
-        if (result.blob.size > 20_000_000) {
-          oversizedFiles.push(`${cardCount} Cards/${pdfFilename}`);
-        }
-        completed += 1;
-      }
-    }
-    setStatus("Packaging all 12 customer PDFs for download...");
-    // PDFs already contain compressed images. Recompressing them would add work
-    // without materially reducing this archive's size.
-    const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-    downloadBlob(blob, filename);
-    setStatus(oversizedFiles.length
-      ? `Downloaded all customer files. These PDFs exceed 20 MB and need splitting before Etsy upload: ${oversizedFiles.join("; ")}`
-      : "Downloaded all customer files: 50, 100, 200 and 300 cards, with three PDFs per quantity.", Boolean(oversizedFiles.length));
-  } catch (error) {
-    console.error(error);
-    setStatus("The customer-file ZIP could not be created. No partial ZIP was downloaded; your game is unchanged. Please try again.", true);
-  } finally {
-    currentCards = previousCards;
-    inputs.count.value = previousCount;
-    generatedSettingsDirty = previousDirty;
-    try {
-      restoreExportSettings(previousSettings);
-    } finally {
-      setPdfBusy(false);
-      previousControls.forEach(({ control, disabled }) => { control.disabled = disabled; });
-      brandSelect.disabled = previousBrandDisabled;
-    }
-  }
+  try { return await window.musicProduction.start({destination:"zip"}); }
+  catch(error) {setStatus(error.message,true);throw error;}
 }
 
 async function printExport(exportType) {
@@ -2005,33 +1935,35 @@ async function printExport(exportType) {
   });
 }
 
+function createCardElement(cardItems) {
+  const card = cardTemplate.content.firstElementChild.cloneNode(true);
+  const cardHeader = card.querySelector(".card-header");
+  if (headerImageData) {
+    const image = document.createElement("img");
+    image.className = "header-image";
+    image.src = headerImageData;
+    image.alt = getProductName() || "Bingo header";
+    cardHeader.append(image);
+    card.classList.add("has-header-image");
+  } else {
+    const placeholder = document.createElement("p");
+    placeholder.className = "header-placeholder";
+    placeholder.textContent = "Upload header image";
+    cardHeader.append(placeholder);
+  }
+  card.querySelector("footer").textContent = inputs.footerText.value.trim();
+
+  const grid = card.querySelector(".bingo-grid");
+  cardItems.forEach((value) => grid.append(createSquare(value)));
+  return card;
+}
+
 function renderCards(cards) {
   cardsContainer.replaceChildren();
-
   cards.forEach((cardItems) => {
     const frame = document.createElement("div");
     frame.className = "card-frame";
-
-    const card = cardTemplate.content.firstElementChild.cloneNode(true);
-    const cardHeader = card.querySelector(".card-header");
-    if (headerImageData) {
-      const image = document.createElement("img");
-      image.className = "header-image";
-      image.src = headerImageData;
-      image.alt = getProductName() || "Bingo header";
-      cardHeader.append(image);
-      card.classList.add("has-header-image");
-    } else {
-      const placeholder = document.createElement("p");
-      placeholder.className = "header-placeholder";
-      placeholder.textContent = "Upload header image";
-      cardHeader.append(placeholder);
-    }
-    card.querySelector("footer").textContent = inputs.footerText.value.trim();
-
-    const grid = card.querySelector(".bingo-grid");
-    cardItems.forEach((value) => grid.append(createSquare(value)));
-    frame.append(card);
+    frame.append(createCardElement(cardItems));
     cardsContainer.append(frame);
   });
 
@@ -2961,8 +2893,8 @@ printFullSizeButton.addEventListener("click", () => printExport("cards-full"));
 printTwoUpButton.addEventListener("click", () => printExport("cards-two-up"));
 printExtrasButton.addEventListener("click", () => printExport("extras"));
 pngSamplePackButton.addEventListener("click", exportPngSamplePack);
-productionFolderButton.addEventListener("click", exportProductionFolders);
-customerFilesButton.addEventListener("click", downloadAllCustomerFiles);
+productionFolderButton.addEventListener("click", () => {exportProductionFolders().catch(() => {});});
+customerFilesButton.addEventListener("click", () => {downloadAllCustomerFiles().catch(() => {});});
 resetButton.addEventListener("click", resetSettings);
 savedGameSelect?.addEventListener("change", () => {
   selectedCloudGameId = savedGameSelect.value;

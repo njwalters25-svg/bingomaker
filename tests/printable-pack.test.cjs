@@ -30,6 +30,11 @@ async function openPage(browser, baseline = false) {
     markerImageData = header;
     inputs.spotifyFullUrl.value = "https://open.spotify.com/playlist/1234567890abcdefghijkl";
     inputs.spotifyPreviewUrl.value = "https://alloccasionsbingo.com/90s-rnb-music-bingo";
+    cardsPerPage.value = "1";
+    updateDesignSettings();
+    // Extras are intentionally hidden in the editor. Expose this test surface
+    // so bounds assertions measure the document, not display:none zeroes.
+    extrasContainer.style.setProperty("display", "grid", "important");
   }, header);
   return page;
 }
@@ -56,12 +61,15 @@ async function openPage(browser, baseline = false) {
         renderExtras(parseItems(inputs.items.value));
       }, youtube);
       await page.evaluate(() => waitForPrintableImages(extrasContainer));
+      await page.evaluate(() => document.fonts.ready);
       const result = await page.evaluate(() => {
         const instructions = extrasContainer.querySelector(".instructions-page");
+        // Compare bounds in document coordinates, not the scaled editor preview.
+        instructions.style.transform = "none";
         const list = extrasContainer.querySelector(".master-list");
         return {
           instructionsHeight: instructions.scrollHeight, clientHeight: instructions.clientHeight,
-          footerTop: instructions.querySelector("footer").offsetTop,
+          footerTop: instructions.querySelector("footer").getBoundingClientRect().top - instructions.getBoundingClientRect().top,
           contentBottom: instructions.querySelector(".instructions-content").lastElementChild.getBoundingClientRect().bottom - instructions.getBoundingClientRect().top,
           bonusUrl: instructions.querySelector(".free-bonus a")?.href,
           bonusQrSize: instructions.querySelector(".free-bonus img")?.clientWidth,
@@ -75,7 +83,7 @@ async function openPage(browser, baseline = false) {
       });
       assert(result.instructionsHeight <= result.clientHeight + 1, JSON.stringify(result));
       assert(result.footerTop < result.clientHeight - 20, "Instructions footer fits");
-      assert(result.contentBottom < result.footerTop - 10, "Bonus panel and host note clear the footer");
+      assert(result.contentBottom < result.footerTop - 10, "Bonus panel clears the footer");
       assert.equal(result.bonusUrl, "https://alloccasionsbingo.com/free/?from=pdf");
       assert(result.bonusQrSize >= 96, "Bonus QR is at least one inch at print size");
       assert(result.songlistHeight <= result.songlistAvailable + 1, "Songlist fits");
@@ -107,6 +115,27 @@ async function openPage(browser, baseline = false) {
     assert(longResult.pages > 1);
     assert.equal(longResult.overflow, false);
     await page.locator(".master-list-page").first().screenshot({ path: path.join(out, "long-songlist.png") });
+    if (process.env.MUSIC_QA_FIXTURE) {
+      const fixture = JSON.parse(fs.readFileSync(process.env.MUSIC_QA_FIXTURE,"utf8"));
+      const presets = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root,"public/free-square/manifest.json"),"utf8")).map(preset=>[preset.id,`data:image/svg+xml;base64,${fs.readFileSync(path.join(root,"public/free-square",preset.src)).toString("base64")}`]));
+      for (const brand of ["all-occasions-bingo","all-occasions-printables"]) {
+        for (const type of ["cards-full","cards-two-up","extras"]) {
+          await page.evaluate(({data,brand,type,presets}) => {
+            freePresetImages=presets;
+            applySettingsSnapshot(data);
+            if (brandSelect.value !== brand) {brandSelect.value=brand;brandSelect.dispatchEvent(new Event("change"));}
+            currentCards=currentCards.slice(0,2);inputs.count.value="2";
+            applyExportMode(type);updateDesignSettings();renderCurrentOutput();
+            document.body.dataset.printExport=type==="extras"?"extras":"cards";
+            extrasContainer.style.removeProperty("display");
+          },{data:fixture.data,brand,type,presets});
+          await page.emulateMedia({media:"print"});
+          await page.evaluate(async()=>{await waitForPrintableImages(document.body);await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
+          await page.pdf({path:path.join(out,`${brand}-${type}-browser-print.pdf`),printBackground:true,preferCSSPageSize:true});
+          await page.emulateMedia({media:"screen"});
+        }
+      }
+    }
     console.log(`PASS: Printables regression, instructions with/without YouTube, QR dimensions/destinations, marker sizes, 150 long titles (${longResult.pages} pages). PDF previews: ${out}`);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

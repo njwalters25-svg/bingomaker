@@ -1,3 +1,9 @@
+@font-face { font-family: "Alegreya Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("public/pdf-fonts/AlegreyaSans-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Alegreya Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("public/pdf-fonts/AlegreyaSans-Medium.ttf") format("truetype"); }
+@font-face { font-family: "Alegreya Sans"; font-style: normal; font-weight: 700; font-display: swap; src: url("public/pdf-fonts/AlegreyaSans-Bold.ttf") format("truetype"); }
+@font-face { font-family: "Alegreya Sans"; font-style: normal; font-weight: 800; font-display: swap; src: url("public/pdf-fonts/AlegreyaSans-ExtraBold.ttf") format("truetype"); }
+@font-face { font-family: "Alegreya Sans"; font-style: normal; font-weight: 900; font-display: swap; src: url("public/pdf-fonts/AlegreyaSans-Black.ttf") format("truetype"); }
+
 :root {
   --bg: #f4efe7;
   --panel: #fffaf1;
@@ -1398,6 +1404,13 @@ body[data-cards-per-page="1"]:not([data-page="5x7"]) .music-square {
   font-size: 17px;
   font-weight: 800;
 }
+
+.export-quantities { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 12px; }
+.export-quantities label { display: inline-flex; align-items: center; gap: 5px; }
+.export-quantities input { width: auto; }
+.export-results { padding-left: 18px; font-size: 13px; }
+.export-results li { margin: 8px 0; }
+.export-results button { padding: 4px 8px; font-size: 12px; }
 
 .pdf-export-area {
   position: fixed;

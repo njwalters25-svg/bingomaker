@@ -5,6 +5,9 @@ deployment:
     - /bin/cp index.html $DEPLOYPATH
     - /bin/cp styles.css $DEPLOYPATH
     - /bin/cp app.js $DEPLOYPATH
+    - /bin/cp music-vector-pdf.js music-production-core.js music-production.js $DEPLOYPATH
+    - /bin/mkdir -p $DEPLOYPATH/public/pdf-fonts
+    - /bin/cp public/pdf-fonts/* $DEPLOYPATH/public/pdf-fonts/
     - /bin/cp picture-bingo.html picture-bingo.css picture-bingo.js picture-bingo-caller.js picture-bingo-png.js picture-bingo-font.js picture-bingo-font-OFL.txt bingo-storage.js $DEPLOYPATH
     - /bin/cp picture-listing-background.jpg picture-listing-desk.jpg picture-listing-save-50.jpg $DEPLOYPATH
     - /bin/cp playlist-publisher.js $DEPLOYPATH

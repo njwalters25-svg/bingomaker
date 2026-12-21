@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800;900&family=Cherry+Bomb+One&family=Chewy&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=20261209-declutter-instructions" />
+    <link rel="stylesheet" href="styles.css?v=music-vector-pdf-dev" />
     <style id="printPageStyle">@page { size: 8.5in 11in; margin: 0; }</style>
     <style>
       .scheme-grid {
@@ -256,9 +256,21 @@
             <button id="printTwoUpButton" type="button">Print 2-up cards</button>
             <button id="printExtrasButton" type="button">Print instructions</button>
             <button id="pngSamplePackButton" type="button">PNG sample pack</button>
-            <button id="customerFilesButton" type="button">Download all customer files</button>
+            <button id="customerFilesButton" type="button">Download selected customer files</button>
             <button id="productionFolderButton" type="button">Export production folders</button>
           </div>
+          <fieldset id="productionExports" class="full-span" data-export-state="idle" aria-busy="false">
+            <legend>Customer PDF exports</legend>
+            <div id="exportQuantities" class="export-quantities"></div>
+            <div class="actions">
+              <button id="downloadFullPdf" type="button">Current set: full-size PDF</button>
+              <button id="downloadTwoUpPdf" type="button">Current set: 2-up PDF</button>
+              <button id="downloadExtrasPdf" type="button">Current set: instructions PDF</button>
+              <button id="downloadReadyZip" type="button">Download completed PDFs ZIP</button>
+            </div>
+            <p id="exportProgress" role="status" aria-live="polite"></p>
+            <ul id="exportResults" class="export-results"></ul>
+          </fieldset>
           <ul id="qualityWarnings" class="quality-warnings full-span" aria-live="polite"></ul>
           <p id="statusMessage" class="status" role="status"></p>
         </form>
@@ -459,7 +471,10 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="bingo-storage.js?v=20261208-saved-games"></script>
-    <script src="app.js?v=20261209-declutter-instructions"></script>
+    <script src="music-vector-pdf.js?v=development-1"></script>
+    <script src="music-production-core.js?v=development-1"></script>
+    <script src="app.js?v=development-vector-pdfs-1"></script>
+    <script src="music-production.js?v=development-1"></script>
     <script src="playlist-publisher.js?v=20261202-extra-rounds"></script>
   </body>
 </html>
