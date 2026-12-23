@@ -262,6 +262,19 @@ function getSettingsSnapshot() {
   };
 }
 
+// Persist only one copy of each active-edition image. The edition-aware loader
+// already prefers editions[brandId], and older single-edition records still load.
+function getPersistedSettingsSnapshot() {
+  const snapshot = getSettingsSnapshot();
+  const active = snapshot.editions?.[snapshot.brandId];
+  if (active) {
+    for (const field of ["headerImageData", "markerImageData", "freeImageData", "spotifyFullQrData", "spotifyPreviewQrData", "youtubePlaylistQrData"]) {
+      if (Object.hasOwn(active, field) && snapshot[field] === active[field]) delete snapshot[field];
+    }
+  }
+  return snapshot;
+}
+
 function applyEditionSettings(edition = {}) {
   editionRevision += 1;
   inputs.freeText.value = edition.freeText || "FREE";
@@ -363,7 +376,7 @@ function saveSettings() {
   }
 
   try {
-    localStorage.setItem(storageKey, JSON.stringify(getSettingsSnapshot()));
+    localStorage.setItem(storageKey, JSON.stringify(getPersistedSettingsSnapshot()));
   } catch {
     // If browser storage is unavailable, the generator should still work normally.
   }
@@ -508,7 +521,7 @@ async function saveCloudGame({ asNew = false } = {}) {
   const name = getProductName() || "Untitled Bingo";
   const payload = {
     name,
-    data: getSettingsSnapshot(),
+    data: getPersistedSettingsSnapshot(),
     updated_at: new Date().toISOString(),
   };
 
