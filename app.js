@@ -32,6 +32,8 @@ const saveGameButton = document.querySelector("#saveGameButton");
 const loadSavedGameButton = document.querySelector("#loadSavedGameButton");
 const newCloudGameButton = document.querySelector("#newCloudGameButton");
 const deleteSavedGameButton = document.querySelector("#deleteSavedGameButton");
+const importMusicProjectInput = document.querySelector("#importMusicProject");
+const exportMusicProjectButton = document.querySelector("#exportMusicProject");
 const pageSize = document.querySelector("#pageSize");
 const cardsPerPage = document.querySelector("#cardsPerPage");
 const printPageStyle = document.querySelector("#printPageStyle");
@@ -275,6 +277,108 @@ function getPersistedSettingsSnapshot() {
   return snapshot;
 }
 
+// Portable music-game projects are deliberately separate from database IDs.
+// Validate the whole document before replacing any editor state.
+function parseMusicProject(raw) {
+  const fail = (message) => { throw new Error(message); };
+  const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  const str = (value, max, label) => {
+    if (typeof value !== "string" || value.length > max) fail(`Invalid ${label}.`);
+    return value;
+  };
+  const root = JSON.parse(raw);
+  if (!object(root) || root.format !== "music-bingo-project-v1" || !object(root.settings)) fail("Choose a Music Bingo project JSON file.");
+  const source = root.settings;
+  const brandId = source.brandId;
+  if (!Object.hasOwn(brands, brandId) || !object(source.editions) || !object(source.editions[brandId])) fail("Project is missing its selected brand edition.");
+  const productName = str(source.productName, 80, "game name").trim();
+  if (!productName) fail("A game name is required.");
+  const items = str(source.items, 100000, "song list");
+  const masterItems = str(source.masterItems ?? "", 100000, "master list");
+  const songs = parseItems(items);
+  if (songs.length < 24 || songs.length > 500 || songs.includes("__FREE__")) fail("A project must have 24–500 unique songs.");
+  const count = Number(source.count);
+  if (!Number.isInteger(count) || count < 1 || count > 400) fail("Card quantity must be 1–400.");
+  if (!["letter", "a4", "5x7"].includes(source.pageSize) || !["1", "2"].includes(source.cardsPerPage)) fail("Invalid print layout.");
+  const editions = {};
+  const imageFields = ["headerImageData", "markerImageData", "freeImageData", "spotifyFullQrData", "spotifyPreviewQrData", "youtubePlaylistQrData"];
+  const linkFields = ["spotifyFullUrl", "spotifyRound2Url", "spotifyRound3Url", "spotifyPreviewUrl", "youtubePlaylistUrl", "etsyListingUrl"];
+  for (const id of Object.keys(brands)) {
+    if (!Object.hasOwn(source.editions, id)) continue;
+    const edition = source.editions[id];
+    if (!object(edition)) fail("Invalid brand edition.");
+    const out = {};
+    for (const key of imageFields) {
+      const value = str(edition[key] ?? "", 16000000, key);
+      if (value && !/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) fail(`Invalid ${key}: use a PNG, JPEG, WebP or GIF image.`);
+      out[key] = value;
+    }
+    for (const key of linkFields) {
+      const value = str(edition[key] ?? "", 2000, key).trim();
+      if (value) {
+        try { const url = new URL(value); if (url.protocol !== "https:" || url.username || url.password) fail(`Invalid ${key}.`); }
+        catch { fail(`Invalid ${key}: use an HTTPS link.`); }
+      }
+      out[key] = value;
+    }
+    for (const key of ["primaryColor", "highlightColor"]) {
+      if (!/^#[0-9a-f]{6}$/i.test(edition[key])) fail(`Invalid ${key}.`);
+      out[key] = edition[key];
+    }
+    out.footerText = str(edition.footerText ?? "", 1000, "footer");
+    out.freeText = str(edition.freeText ?? "FREE", 500, "free square text");
+    out.freePreset = str(edition.freePreset ?? "text", 50, "free square preset");
+    if (!/^[a-z0-9-]+$/.test(out.freePreset)) fail("Invalid free square preset.");
+    out.freeImageAspectRatio = Number(edition.freeImageAspectRatio) || 1;
+    if (!Number.isFinite(out.freeImageAspectRatio) || out.freeImageAspectRatio <= 0) fail("Invalid free square proportions.");
+    // A locally imported file must never automatically switch on a public catalogue entry.
+    out.catalogueVisible = false;
+    editions[id] = out;
+  }
+  const currentItems = source.currentItems ?? [];
+  const currentCards = source.currentCards ?? [];
+  if (!Array.isArray(currentItems) || currentItems.length > 500 || currentItems.some(item => typeof item !== "string" || item.length > 1000 || item === "__FREE__") || new Set(currentItems).size !== currentItems.length) fail("Invalid generated song list.");
+  if (!Array.isArray(currentCards) || currentCards.length > 400) fail("Invalid saved cards.");
+  const known = new Set(currentItems);
+  const signatures = new Set();
+  for (const card of currentCards) {
+    if (!Array.isArray(card) || card.length !== 25 || card[12] !== "__FREE__" || new Set(card).size !== 25 || card.some((item, index) => index !== 12 && !known.has(item))) fail("A saved card is invalid.");
+    const key = JSON.stringify(card);
+    if (signatures.has(key)) fail("Duplicate saved cards.");
+    signatures.add(key);
+  }
+  const generatedSettingsDirty = Boolean(source.generatedSettingsDirty) || (currentCards.length > 0 && (currentCards.length !== count || JSON.stringify(currentItems) !== JSON.stringify(songs)));
+  return {brandId, editions, productName, count: String(count), items, masterItems, currentItems, currentCards, generatedSettingsDirty, pageSize: source.pageSize, cardsPerPage: source.cardsPerPage};
+}
+
+async function importMusicProject(file) {
+  if (!file) return;
+  try {
+    if (file.size > 32000000) throw new Error("Project is too large (maximum 32 MB).");
+    const settings = parseMusicProject(await file.text());
+    if (getProductName() && !window.confirm(`Load "${settings.productName}" into the editor? Any unsaved changes to the open game will be replaced. Saved games will not be changed.`)) return;
+    selectedCloudGameId = "";
+    renderSavedGameOptions();
+    applySettingsSnapshot(settings);
+    saveSettings();
+    setStatus(`Imported "${settings.productName}". Review the game, then choose Save as new.`);
+  } catch (error) {
+    setStatus(`Game project could not be imported: ${error.message}`, true);
+  }
+}
+
+function exportMusicProject() {
+  try {
+    const document = {format: "music-bingo-project-v1", settings: getPersistedSettingsSnapshot()};
+    const raw = JSON.stringify(document);
+    parseMusicProject(raw);
+    downloadBlob(new Blob([raw], {type: "application/json"}), `${getProductNameForFilename()}-music-project.json`);
+    setStatus("Game project backup downloaded.");
+  } catch (error) {
+    setStatus(`Game project could not be exported: ${error.message}`, true);
+  }
+}
+
 function applyEditionSettings(edition = {}) {
   editionRevision += 1;
   inputs.freeText.value = edition.freeText || "FREE";
@@ -464,7 +568,7 @@ function resetSettings() {
 }
 
 function setCloudButtonsBusy(isBusy) {
-  [saveGameButton, loadSavedGameButton, newCloudGameButton, deleteSavedGameButton].forEach((button) => {
+  [saveGameButton, loadSavedGameButton, newCloudGameButton, deleteSavedGameButton, importMusicProjectInput].forEach((button) => {
     if (button) {
       button.disabled = isBusy;
     }
@@ -2916,6 +3020,12 @@ saveGameButton?.addEventListener("click", () => saveCloudGame());
 newCloudGameButton?.addEventListener("click", () => saveCloudGame({ asNew: true }));
 loadSavedGameButton?.addEventListener("click", loadSelectedCloudGame);
 deleteSavedGameButton?.addEventListener("click", deleteSelectedCloudGame);
+importMusicProjectInput?.addEventListener("change", async () => {
+  const file = importMusicProjectInput.files[0];
+  importMusicProjectInput.value = "";
+  await importMusicProject(file);
+});
+exportMusicProjectButton?.addEventListener("click", exportMusicProject);
 
 window.addEventListener("resize", updatePreviewScale);
 
@@ -2928,3 +3038,4 @@ updateDesignSettings();
 updateListHelp();
 loadFreePresetManifest();
 loadSavedGames();
+

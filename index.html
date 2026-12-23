@@ -73,6 +73,13 @@
               <button id="newCloudGameButton" type="button">Save as new</button>
               <button id="deleteSavedGameButton" type="button">Delete</button>
             </div>
+            <div class="saved-games-grid">
+              <label>Import game project (JSON)
+                <input id="importMusicProject" type="file" accept=".json,application/json" />
+              </label>
+              <button id="exportMusicProject" type="button">Download game backup</button>
+            </div>
+            <p class="fieldset-hint">Import loads a new unsaved project, without changing any saved games.</p>
           </fieldset>
 
           <label class="full-span">
@@ -473,8 +480,9 @@
   <script src="bingo-storage.js?v=20261208-saved-games"></script>
     <script src="music-vector-pdf.js?v=development-1"></script>
     <script src="music-production-core.js?v=development-1"></script>
-    <script src="app.js?v=compact-save-20261223"></script>
+    <script src="app.js?v=music-project-import-20261223"></script>
     <script src="music-production.js?v=development-1"></script>
     <script src="playlist-publisher.js?v=20261202-extra-rounds"></script>
   </body>
 </html>
+
