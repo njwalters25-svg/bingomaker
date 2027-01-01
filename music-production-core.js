@@ -7,7 +7,7 @@
     instructions: "extras",
   });
   function quantitiesFor(brand) {
-    return brand === "all-occasions-bingo" ? [50, 100, 200, 300] : [100];
+    return brand === "all-occasions-bingo" ? [50, 100, 200, 300] : [100, 200, 300];
   }
   function validateQuantities(brand, quantities) {
     const allowed =
