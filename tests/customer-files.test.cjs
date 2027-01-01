@@ -31,7 +31,7 @@ test("brand defaults and optional quantities are explicit", () => {
     core.quantitiesFor("all-occasions-bingo"),
     [50, 100, 200, 300],
   );
-  assert.deepEqual(core.quantitiesFor("all-occasions-printables"), [100]);
+  assert.deepEqual(core.quantitiesFor("all-occasions-printables"), [100, 200, 300]);
   assert.deepEqual(
     core.validateQuantities("all-occasions-printables", [300, 100, 200]),
     [100, 200, 300],
