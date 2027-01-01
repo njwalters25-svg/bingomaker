@@ -568,7 +568,7 @@ function resetSettings() {
 }
 
 function setCloudButtonsBusy(isBusy) {
-  [saveGameButton, loadSavedGameButton, newCloudGameButton, deleteSavedGameButton, importMusicProjectInput].forEach((button) => {
+  [saveGameButton, loadSavedGameButton, newCloudGameButton, deleteSavedGameButton, importMusicProjectInput, savedGameSelect].forEach((button) => {
     if (button) {
       button.disabled = isBusy;
     }
@@ -616,36 +616,78 @@ async function loadSavedGames() {
   renderSavedGameOptions();
 }
 
+// Only report a successful save after the persisted record has been read back.
+let cloudSaveInProgress = false;
+function savedJsonMatches(left, right) {
+  if (left === right) return true;
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  const leftKeys = Object.keys(left).sort();
+  const rightKeys = Object.keys(right).sort();
+  return leftKeys.length === rightKeys.length && leftKeys.every((key, index) =>
+    key === rightKeys[index] && savedJsonMatches(left[key], right[key]));
+}
+function reportCloudSave(state, message, id = "") {
+  // A last-operation receipt, not a claim that unsaved editor changes are saved.
+  statusMessage.dataset.lastCloudSaveState = state;
+  statusMessage.dataset.lastCloudSaveId = id;
+  setStatus(message, state !== "verified");
+  return {state, id, message};
+}
 async function saveCloudGame({ asNew = false } = {}) {
+  if (cloudSaveInProgress) return {state: "busy", id: selectedCloudGameId};
   if (!supabaseClient) {
-    setStatus("Supabase could not load. Check the internet connection and refresh.", true);
-    return;
+    return reportCloudSave("blocked", "Supabase could not load. Check the internet connection and refresh.");
   }
-
+  // The dropdown is a selection, not the identity of the open editor.
+  if (!asNew && savedGameSelect && savedGameSelect.value !== selectedCloudGameId) {
+    return reportCloudSave("blocked", "Load the selected saved game before saving, or choose Save as new.");
+  }
   const name = getProductName() || "Untitled Bingo";
   const payload = {
     name,
-    data: getPersistedSettingsSnapshot(),
+    data: JSON.parse(JSON.stringify(getPersistedSettingsSnapshot())),
     updated_at: new Date().toISOString(),
   };
-
+  const previousId = selectedCloudGameId;
+  const inserting = asNew || !previousId;
+  cloudSaveInProgress = true;
   setCloudButtonsBusy(true);
-  const query = asNew || !selectedCloudGameId
-    ? supabaseClient.from("bingo_games").insert(payload).select("id").single()
-    : supabaseClient.from("bingo_games").update(payload).eq("id", selectedCloudGameId)
-      .or("data->>kind.is.null,data->>kind.neq.picture-bingo").select("id").single();
-  const { data, error } = await query;
-  setCloudButtonsBusy(false);
-
-  if (error) {
+  statusMessage.dataset.lastCloudSaveState = "saving";
+  statusMessage.dataset.lastCloudSaveId = "";
+  setStatus("Saving to Supabase and verifying the saved game…");
+  let writtenId = "";
+  try {
+    const query = inserting
+      ? supabaseClient.from("bingo_games").insert(payload).select("id").single()
+      : supabaseClient.from("bingo_games").update(payload).eq("id", previousId)
+        .or("data->>kind.is.null,data->>kind.neq.picture-bingo").select("id").single();
+    const { data, error } = await query;
+    if (error || !data?.id) throw new Error(error?.message || "No saved record ID was returned.");
+    writtenId = String(data.id);
+    selectedCloudGameId = writtenId;
+    // Read exactly this record, not the entire list. Supabase JSONB may reorder
+    // object keys, so compare recursively while keeping array order exact.
+    const check = await supabaseClient.from("bingo_games")
+      .select("id, name, data").eq("id", writtenId)
+      .or("data->>kind.is.null,data->>kind.neq.picture-bingo").single();
+    if (check.error || !check.data || String(check.data.id) !== writtenId ||
+        check.data.name !== name || !savedJsonMatches(check.data.data, payload.data)) {
+      throw new Error(check.error?.message || "Saved data did not match the editor snapshot.");
+    }
+    await loadSavedGames();
+    return reportCloudSave("verified", `Saved "${name}" to Supabase and verified the record.`, writtenId);
+  } catch (error) {
     console.error(error);
-    setStatus(`Game could not be saved: ${error.message}`, true);
-    return;
+    // An interrupted write can still have succeeded. Do not insert another
+    // record until the saved-game list/ID has been reconciled.
+    return reportCloudSave("unverified",
+      `Save could not be verified: ${error.message}. Check the saved game before retrying; do not Save as new again.`,
+      writtenId || previousId);
+  } finally {
+    cloudSaveInProgress = false;
+    setCloudButtonsBusy(false);
   }
-
-  selectedCloudGameId = data.id;
-  await loadSavedGames();
-  setStatus(`Saved "${name}" to Supabase.`);
 }
 
 async function loadSelectedCloudGame() {
@@ -3014,7 +3056,9 @@ productionFolderButton.addEventListener("click", () => {exportProductionFolders(
 customerFilesButton.addEventListener("click", () => {downloadAllCustomerFiles().catch(() => {});});
 resetButton.addEventListener("click", resetSettings);
 savedGameSelect?.addEventListener("change", () => {
-  selectedCloudGameId = savedGameSelect.value;
+  if (savedGameSelect.value !== selectedCloudGameId) {
+    setStatus("Selection changed. Click Load selected game before saving to that record.");
+  }
 });
 saveGameButton?.addEventListener("click", () => saveCloudGame());
 newCloudGameButton?.addEventListener("click", () => saveCloudGame({ asNew: true }));
