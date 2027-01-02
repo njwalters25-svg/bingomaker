@@ -1,13 +1,12 @@
 # Music bingo customer PDF exports
 
-Development branch: `feature/efficient-music-pdfs`. These changes have not been
-deployed to the live application.
+The live app uses the existing customer PDF export controls. Verify the deployed version before relying on newly committed changes.
 
 ## Using the controls
 
 Load or generate a game, choose its brand and paper size, then select the required
 quantities under **Customer PDF exports**. AOB initially selects 50, 100, 200 and
-300; AOP initially selects 100, with 200 and 300 available separately. No other
+300; AOP initially selects 100, 200 and 300. No other
 quantity is generated. Custom quantities, including 400, still work through the
 existing card generator and individual downloads/print buttons.
 
